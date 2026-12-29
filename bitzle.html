@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Bitzle • The Bitcoin Puzzle Hunt</title>
+    <!-- Official Telegram Mini App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+                    },
+                    colors: {
+                        navy: '#060A13',
+                        panel: '#0F172A',
+                        cyanGlow: '#38BDF8',
+                        purpleGlow: '#A855F7',
+                        goldGlow: '#F59E0B',
+                        crimsonGlow: '#EF4444',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            overscroll-behavior: none;
+            background: radial-gradient(circle at 50% 0%, #111C38 0%, #060A13 65%, #020409 100%);
+            color: #F8FAFC;
+            font-family: 'Inter', system-ui, sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        /* Centered 9:16 mobile frame (fullscreen on mobile/Telegram, phone frame on desktop) */
+        .game-shell {
+            width: 100%;
+            max-width: 420px;
+            height: 100dvh;
+            background: #060A13;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 32px 96px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(56, 189, 248, 0.24);
+        }
+        @media (min-width: 480px) {
+            .game-shell {
+                height: min(94dvh, 860px);
+                aspect-ratio: 9 / 16;
+                border-radius: 34px;
+                border: 4px solid #1E293B;
+            }
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        .booster-card {
+            background: linear-gradient(180deg, rgba(22, 34, 58, 0.94) 0%, rgba(9, 14, 28, 0.96) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            border-top: 1.5px solid rgba(56, 189, 248, 0.72);
+            box-shadow: inset 0 2px 10px rgba(56, 189, 248, 0.16), 0 6px 18px rgba(0, 0, 0, 0.55);
+            transition: transform 0.12s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .booster-card:hover {
+            border-color: rgba(56, 189, 248, 0.75);
+            box-shadow: inset 0 2px 14px rgba(56, 189, 248, 0.28), 0 0 14px rgba(56, 189, 248, 0.25);
+        }
+        .booster-card:active {
+            transform: scale(0.95);
+        }
+        .booster-active {
+            border-color: #38BDF8 !important;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.6), inset 0 0 12px rgba(56, 189, 248, 0.28) !important;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: ew-resize;
+        }
+        .btn-cyan {
+            background: linear-gradient(135deg, #0EA5E9 0%, #2563EB 100%);
+            box-shadow: 0 8px 24px -4px rgba(14, 165, 233, 0.5);
+            transition: transform 0.12s ease, filter 0.15s ease;
+        }
+        .btn-cyan:hover { filter: brightness(1.08); }
+        .btn-cyan:active { transform: scale(0.97); }
+        .btn-gold {
+            background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+            box-shadow: 0 6px 20px -4px rgba(245, 158, 11, 0.45);
+            transition: transform 0.12s ease, filter 0.15s ease;
+        }
+        .btn-gold:active { transform: scale(0.97); }
+        @keyframes pulseLive {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.8); }
+        }
+        .dot-live { animation: pulseLive 1.5s ease-in-out infinite; }
+        @keyframes toastIn {
+            0% { opacity: 0; transform: translate(-50%, -10px) scale(0.94); }
+            12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            86% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
+        }
+        .toast-anim { animation: toastIn 2.4s ease forwards; }
+        .scroll-thin::-webkit-scrollbar { width: 4px; }
+        .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+        .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; }
+    </style>
+</head>
+<body class="flex items-center justify-center">
+
+    <div class="game-shell">
+
+        <!-- 1. TOP TELEMETRY BAR -->
+        <header class="shrink-0 px-2.5 py-1.5 bg-[#050811] border-b border-cyanGlow/15 flex items-center justify-between gap-1 text-[10px] font-mono z-40">
+            <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 dot-live shrink-0"></span>
+                <span id="tel-kops" class="text-cyanGlow font-bold truncate">142 Kops/s</span>
+                <span class="text-slate-600">•</span>
+                <span class="text-goldGlow font-bold shrink-0">DP: <span id="tel-dp">18</span></span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                <button id="btn-sound" onclick="toggleSound()" class="w-5 h-5 rounded bg-white/[0.05] border border-white/10 flex items-center justify-center text-[10px]" title="Toggle Sound">🔇</button>
+                <button onclick="openAssetModal()" class="px-1.5 py-0.5 rounded-md bg-purpleGlow/15 text-purple-300 border border-purpleGlow/35 font-bold hover:bg-purpleGlow/25 transition-colors">
+                    ASSETS
+                </button>
+                <button onclick="jumpToHardWall()" class="px-1.5 py-0.5 rounded-md bg-crimsonGlow/15 text-rose-300 border border-crimsonGlow/35 font-bold hover:bg-crimsonGlow/25 transition-colors">
+                    Hard Wall
+                </button>
+                <button id="btn-mode" onclick="toggleProMode()" class="px-2 py-0.5 rounded-md bg-cyanGlow/15 text-cyanGlow border border-cyanGlow/40 font-bold hover:bg-cyanGlow/25 transition-colors">
+                    ARCADE | PRO
+                </button>
+            </div>
+        </header>
+
+        <!-- FLOATING TOAST LAYER -->
+        <div id="toast-layer" class="pointer-events-none absolute top-[116px] left-0 right-0 z-50"></div>
+
+        <!-- 2. MAIN 2.5D PERSPECTIVE CANVAS VIEWPORT + FLOATING GLASS HUD -->
+        <div id="canvas-container" class="flex-1 relative overflow-hidden bg-[#070B14]">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- FLOATING DARK-GLASS HUD OVERLAY -->
+            <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-20 flex items-start justify-between gap-2">
+                <!-- Left Card: Stage, Score, Army Size -->
+                <div class="glass rounded-xl px-2.5 py-2 min-w-[144px]">
+                    <div class="text-[8.5px] font-mono font-bold tracking-wider text-cyanGlow/90 uppercase">
+                        <span id="hud-stage">STAGE 01</span> // BITZLE
+                    </div>
+                    <div class="mt-0.5 flex items-baseline justify-between gap-2">
+                        <span id="hud-score" class="font-mono text-lg font-black text-white leading-none tracking-tight">0</span>
+                        <span id="hud-weapon" class="px-1.5 py-0.5 rounded bg-purpleGlow/20 border border-purpleGlow/40 font-mono text-[8.5px] font-bold text-purple-300">LVL 1</span>
+                    </div>
+                    <div class="mt-1.5 flex items-center justify-between text-[10px] font-mono">
+                        <span class="text-slate-400 flex items-center gap-1">
+                            <svg class="w-3 h-3 text-cyanGlow" fill="currentColor" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+                            ARMY SIZE
+                        </span>
+                        <span id="hud-army" class="text-white font-extrabold text-xs">12</span>
+                    </div>
+                </div>
+
+                <!-- Right Card: Weekly Bounty & Multiplier -->
+                <div class="glass rounded-xl px-2.5 py-2 flex flex-col items-end justify-between min-w-[142px]">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-gradient-to-br from-amber-300 to-amber-600 text-[#060A13] font-black text-[11px] flex items-center justify-center shadow-[0_0_10px_rgba(245,158,11,0.65)]">₿</span>
+                        <div class="text-right leading-tight">
+                            <div class="text-[8px] font-mono text-slate-400 uppercase tracking-wider">Puzzle #71 Pool</div>
+                            <div class="font-mono text-xs font-extrabold text-amber-300">7.10 BTC</div>
+                        </div>
+                    </div>
+                    <div class="mt-1.5 w-full pt-1 border-t border-white/10 flex items-center justify-between text-[9.5px] font-mono">
+                        <span class="text-slate-400">MULT <span id="hud-mult" class="text-cyanGlow font-extrabold">×1.5</span></span>
+                        <span class="text-goldGlow font-bold">◆ <span id="hud-shards">150</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subtle Stage Progress Strip under Floating HUD -->
+            <div class="pointer-events-none absolute top-[92px] left-3 right-3 z-20 flex items-center gap-1.5">
+                <div class="flex-1 h-1 rounded-full bg-[#050811]/90 overflow-hidden border border-white/10">
+                    <div id="stage-progress" class="h-full rounded-full bg-gradient-to-r from-cyanGlow via-purpleGlow to-crimsonGlow transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <span class="font-mono text-[8px] font-extrabold text-rose-400 tracking-wider">BOSS</span>
+            </div>
+
+            <!-- START OVERLAY -->
+            <div id="overlay-start" class="absolute inset-0 z-30 bg-[#060A13]/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+                <div id="tg-user-badge" class="hidden mb-3 px-3 py-1 rounded-full bg-cyanGlow/15 border border-cyanGlow/35 font-mono text-[10px] font-bold text-cyanGlow"></div>
+                <div class="w-20 h-20 rounded-2xl glass border-cyanGlow/50 flex items-center justify-center mb-4 shadow-[0_0_38px_rgba(56,189,248,0.32)]">
+                    <img id="preview-hero-icon" alt="Bitzle Trooper" class="w-16 h-16 object-contain" />
+                </div>
+                <div class="text-[10px] font-mono font-bold uppercase tracking-widest text-cyanGlow mb-1">The Bitcoin Puzzle Hunt</div>
+                <h1 class="text-2xl font-black tracking-tight text-white mb-2">BITZLE</h1>
+                <p class="text-xs text-slate-400 max-w-[285px] leading-relaxed mb-5">
+                    Hold &amp; slide to steer your squad down the neon bridge. Pass through <span class="text-cyanGlow font-bold">×2</span> &amp; <span class="text-purple-400 font-bold">×5</span> gates, shatter glowing weapon barrels, and defeat the <span class="text-rose-400 font-bold">Entropy Overlord</span>!
+                </p>
+                <div id="start-best-score" class="hidden mb-4 font-mono text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-3 py-1 rounded-lg"></div>
+                <button onclick="startStage(1)" class="w-full max-w-[260px] py-3.5 rounded-2xl btn-cyan font-extrabold text-sm text-white tracking-wide">
+                    DEPLOY SQUAD • STAGE 01
+                </button>
+            </div>
+
+            <!-- PRO MODE (KANGAROO RADAR + CPU SLIDER + LIVE DP LOG) -->
+            <div id="overlay-pro" class="hidden absolute inset-0 z-40 bg-[#060A13]/97 backdrop-blur-md flex flex-col p-4 space-y-3 overflow-y-auto scroll-thin">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] font-mono font-bold text-cyanGlow uppercase tracking-widest">Bitzle • Pro Mode</div>
+                        <div class="text-sm font-extrabold text-white">Kangaroo WASM Telemetry</div>
+                    </div>
+                    <button onclick="toggleProMode()" class="px-3 py-1.5 rounded-xl bg-cyanGlow/15 border border-cyanGlow/45 text-cyanGlow font-mono text-xs font-bold hover:bg-cyanGlow/25">
+                        ← ARCADE
+                    </button>
+                </div>
+
+                <!-- Animated Sonar Radar -->
+                <div class="relative mx-auto w-44 h-44 flex items-center justify-center shrink-0">
+                    <canvas id="proRadarCanvas" width="176" height="176" class="w-44 h-44"></canvas>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                        <div class="text-[9px] font-mono text-slate-400 uppercase">Hashrate</div>
+                        <div id="pro-kops" class="font-mono text-xl font-extrabold text-white">142.4</div>
+                        <div class="font-mono text-[9px] text-cyanGlow font-bold">Kops/s</div>
+                    </div>
+                </div>
+
+                <!-- CPU Power Limit Slider -->
+                <div class="glass rounded-2xl p-3 space-y-2">
+                    <div class="flex items-center justify-between text-[11px] font-mono">
+                        <span class="text-slate-300 font-semibold">CPU Power Limit</span>
+                        <span id="pro-cpu-label" class="text-cyanGlow font-bold">30% Balanced</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1.5 font-mono text-[10px]">
+                        <button onclick="setCpuPower(10)" id="cpu-10" class="py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-slate-400 hover:text-white">10%</button>
+                        <button onclick="setCpuPower(30)" id="cpu-30" class="py-1.5 rounded-lg bg-cyanGlow/20 border border-cyanGlow/60 text-cyanGlow font-bold">30%</button>
+                        <button onclick="setCpuPower(70)" id="cpu-70" class="py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-slate-400 hover:text-white">70%</button>
+                        <button onclick="setCpuPower(100)" id="cpu-100" class="py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-slate-400 hover:text-white">100%</button>
+                    </div>
+                </div>
+
+                <!-- Live Distinguished Points Log -->
+                <div class="glass rounded-2xl p-3 flex-1 flex flex-col min-h-[120px]">
+                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-2">
+                        <span>LIVE DISTINGUISHED POINTS</span>
+                        <span class="text-goldGlow font-bold">TOTAL: <span id="pro-dp">18</span></span>
+                    </div>
+                    <div id="pro-dp-log" class="flex-1 overflow-y-auto scroll-thin space-y-1 font-mono text-[10px]">
+                        <div class="flex justify-between px-2 py-1 rounded bg-[#060A13]/75 text-slate-300">
+                            <span>#104 [T] 0x00004a8f…</span><span class="text-goldGlow">20b</span>
+                        </div>
+                        <div class="flex justify-between px-2 py-1 rounded bg-[#060A13]/75 text-slate-300">
+                            <span>#042 [W] 0x000019c2…</span><span class="text-cyanGlow">18b</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HARD WALL / STAGE RESULT MODAL -->
+            <div id="overlay-modal" class="hidden absolute inset-0 z-30 bg-[#050811]/94 backdrop-blur-md flex flex-col p-4 overflow-y-auto scroll-thin">
+                <div class="text-center pt-1 pb-3">
+                    <div id="modal-badge" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase mb-1.5 bg-crimsonGlow/20 text-rose-300 border border-crimsonGlow/40">
+                        HARD WALL DETECTED
+                    </div>
+                    <h2 id="modal-title" class="text-xl font-black text-white">Entropy Overlord!</h2>
+                    <p id="modal-subtitle" class="text-xs text-slate-400 mt-1">Upgrade your squad or pick a supply option to break through.</p>
+                </div>
+
+                <!-- Squad Stats -->
+                <div class="glass rounded-2xl p-3 mb-3 flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] text-slate-400">Shards Balance</div>
+                        <div class="font-mono text-lg font-extrabold text-goldGlow">◆ <span id="modal-shards">150</span></div>
+                    </div>
+                    <div class="text-right font-mono text-[10px] text-slate-300 space-y-0.5">
+                        <div>Start Army: <span id="stat-army" class="text-cyanGlow font-bold">12</span></div>
+                        <div>DMG: <span id="stat-dmg" class="text-purple-300 font-bold">150%</span> • RATE: <span id="stat-rate" class="text-emerald-300 font-bold">100%</span></div>
+                    </div>
+                </div>
+
+                <!-- Base Upgrades -->
+                <div class="grid grid-cols-3 gap-1.5 mb-3">
+                    <button onclick="buyUpgrade('army')" class="glass rounded-xl p-2 text-center hover:border-cyanGlow/50 transition-colors">
+                        <div class="text-[10px] font-bold text-white">+4 Army</div>
+                        <div class="font-mono text-[10px] text-cyanGlow font-bold mt-1">◆ <span id="cost-army">80</span></div>
+                    </button>
+                    <button onclick="buyUpgrade('damage')" class="glass rounded-xl p-2 text-center hover:border-purpleGlow/50 transition-colors">
+                        <div class="text-[10px] font-bold text-white">+30% DMG</div>
+                        <div class="font-mono text-[10px] text-purple-300 font-bold mt-1">◆ <span id="cost-dmg">100</span></div>
+                    </button>
+                    <button onclick="buyUpgrade('rate')" class="glass rounded-xl p-2 text-center hover:border-emerald-400/50 transition-colors">
+                        <div class="text-[10px] font-bold text-white">+15% Rate</div>
+                        <div class="font-mono text-[10px] text-emerald-300 font-bold mt-1">◆ <span id="cost-rate">100</span></div>
+                    </button>
+                </div>
+
+                <!-- 3 Retention & Monetization Options -->
+                <div class="space-y-2 mb-4">
+                    <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-goldGlow px-1">Break The Hard Wall</div>
+
+                    <button onclick="claimDaily()" class="w-full glass rounded-xl p-2.5 flex items-center justify-between text-left hover:border-cyanGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-8 h-8 rounded-lg bg-cyanGlow/15 flex items-center justify-center text-sm">🕒</span>
+                            <div>
+                                <div class="text-xs font-bold text-white">WAIT 24H (FREE)</div>
+                                <div id="daily-sub" class="text-[10px] text-cyanGlow font-mono">+250 Shards + Free Base Upgrade</div>
+                            </div>
+                        </div>
+                        <span id="daily-pill" class="px-2.5 py-1 rounded-lg bg-cyanGlow/20 text-cyanGlow font-mono text-[10px] font-bold">CLAIM</span>
+                    </button>
+
+                    <button onclick="watchAdsgram()" class="w-full glass rounded-xl p-2.5 flex items-center justify-between text-left border-purpleGlow/40 hover:border-purpleGlow/70 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-8 h-8 rounded-lg bg-purpleGlow/20 flex items-center justify-center text-sm text-purple-300">▶</span>
+                            <div>
+                                <div class="text-xs font-bold text-white">WATCH ADSGRAM AD (CONTINUE)</div>
+                                <div class="text-[10px] text-purple-300 font-mono">2x Firepower + 2x Squad + WPN L4</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-purpleGlow/20 text-purple-300 font-mono text-[10px] font-bold">WATCH</span>
+                    </button>
+
+                    <button onclick="buyStarsPack()" class="w-full rounded-xl p-2.5 flex items-center justify-between text-left bg-gradient-to-r from-amber-500/20 to-orange-500/15 border border-goldGlow/60 hover:brightness-110 transition-all">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-8 h-8 rounded-lg bg-goldGlow/25 flex items-center justify-center text-sm">⭐</span>
+                            <div>
+                                <div class="text-xs font-bold text-white">UNLOCK WITH 150 STARS</div>
+                                <div class="text-[10px] text-amber-300 font-mono">+600 Shards • WPN L5 + 2.5x DMG</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg btn-gold text-white font-mono text-[10px] font-extrabold">150 ⭐</span>
+                    </button>
+                </div>
+
+                <button id="btn-modal-go" onclick="deployFromModal()" class="mt-auto w-full py-3.5 rounded-2xl btn-cyan font-extrabold text-sm text-white tracking-wide">
+                    DEPLOY STAGE
+                </button>
+            </div>
+
+            <!-- SIMULATED ADSGRAM VIDEO OVERLAY -->
+            <div id="overlay-ad" class="hidden absolute inset-0 z-50 bg-[#04070F]/96 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+                <div class="text-[10px] font-mono uppercase tracking-widest text-purple-400 mb-2">Adsgram Rewarded Ad (Simulated)</div>
+                <div class="w-full max-w-[260px] glass rounded-2xl p-5 space-y-3">
+                    <div class="text-3xl">🚀</div>
+                    <div class="text-sm font-bold text-white">+100% Firepower Boost</div>
+                    <div class="text-[11px] text-slate-400">Charging Overdrive squad weapons...</div>
+                    <div class="w-full h-2 rounded-full bg-[#060A13] overflow-hidden">
+                        <div id="ad-bar" class="h-full bg-gradient-to-r from-purpleGlow to-cyanGlow" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 9-SLOT LOCAL ASSETS INSPECTOR & SAVE MANAGER MODAL -->
+            <div id="overlay-assets" class="hidden absolute inset-0 z-50 bg-[#050811]/95 backdrop-blur-md flex flex-col p-4 overflow-y-auto scroll-thin">
+                <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                    <div>
+                        <div class="text-[10px] font-mono font-bold text-purple-400 uppercase">Local /assets/ Auto-Loader</div>
+                        <h3 class="text-sm font-extrabold text-white">Bitzle Sprite Status (9 Slots)</h3>
+                    </div>
+                    <button onclick="closeAssetModal()" class="w-7 h-7 rounded-lg bg-white/10 text-slate-300 hover:text-white font-bold text-xs">✕</button>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2.5 mb-3 leading-relaxed">
+                    Automatically scans <span class="font-mono text-cyanGlow">assets/</span> for your files (webp, png, jpg, jpeg). You can also tap <span class="font-mono text-white">SWAP</span> on any slot to test another image live.
+                </p>
+
+                <div class="space-y-2 flex-1">
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-cyanGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-bg_bridge" class="w-10 h-10 rounded-lg bg-[#060A13] p-0.5 object-cover border border-white/10" alt="Bridge BG" />
+                            <div>
+                                <div class="text-xs font-bold text-white">1. Bridge (bg_bridge)</div>
+                                <div id="status-bg_bridge" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-cyanGlow/15 text-cyanGlow font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'bg_bridge')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-cyanGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-soldier" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Soldier" />
+                            <div>
+                                <div class="text-xs font-bold text-white">2. Soldier (soldier)</div>
+                                <div id="status-soldier" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-cyanGlow/15 text-cyanGlow font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'soldier')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-crimsonGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-enemy" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Enemy" />
+                            <div>
+                                <div class="text-xs font-bold text-white">3. Enemy (enemy)</div>
+                                <div id="status-enemy" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-crimsonGlow/15 text-rose-300 font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'enemy')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-crimsonGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-drone" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Drone" />
+                            <div>
+                                <div class="text-xs font-bold text-white">4. Drone (drone)</div>
+                                <div id="status-drone" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-crimsonGlow/15 text-rose-300 font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'drone')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-goldGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-barrel" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Barrel" />
+                            <div>
+                                <div class="text-xs font-bold text-white">5. Weapon Barrel (barrel)</div>
+                                <div id="status-barrel" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-goldGlow/15 text-amber-300 font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'barrel')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-cyanGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-dpCrate" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="DP Crate" />
+                            <div>
+                                <div class="text-xs font-bold text-white">6. DP Crate (dp_crate)</div>
+                                <div id="status-dpCrate" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-cyanGlow/15 text-cyanGlow font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'dpCrate')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-purpleGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-boss" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Boss" />
+                            <div>
+                                <div class="text-xs font-bold text-white">7. Mech Boss (boss)</div>
+                                <div id="status-boss" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-purpleGlow/15 text-purple-300 font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'boss')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-cyanGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-gate1" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Gate 1" />
+                            <div>
+                                <div class="text-xs font-bold text-white">8. Gate 1 (gate-1)</div>
+                                <div id="status-gate1" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-cyanGlow/15 text-cyanGlow font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'gate1')" />
+                    </label>
+
+                    <label class="glass rounded-xl p-2 flex items-center justify-between cursor-pointer hover:border-purpleGlow/55 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <img id="thumb-gate2" class="w-10 h-10 rounded-lg bg-[#060A13] p-1 object-contain border border-white/10" alt="Gate 2" />
+                            <div>
+                                <div class="text-xs font-bold text-white">9. Gate 2 (gate-2)</div>
+                                <div id="status-gate2" class="text-[10px] font-mono text-slate-400">Checking assets/...</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-purpleGlow/15 text-purple-300 font-mono text-[10px] font-bold">SWAP</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="loadCustomPng(event, 'gate2')" />
+                    </label>
+                </div>
+
+                <div class="pt-3 flex gap-2">
+                    <button onclick="resetSaveData()" class="px-3 py-2.5 rounded-xl bg-crimsonGlow/15 border border-crimsonGlow/35 text-xs font-bold text-rose-300 hover:bg-crimsonGlow/25">
+                        Reset Save
+                    </button>
+                    <button onclick="initSprites()" class="flex-1 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-300 hover:text-white">
+                        Reload /assets/
+                    </button>
+                    <button onclick="closeAssetModal()" class="flex-1 py-2.5 rounded-xl btn-cyan text-xs font-extrabold text-white">
+                        CLOSE
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. BOTTOM BOOSTER BAR (4 GLASS CARDS) -->
+        <div class="shrink-0 px-2.5 pt-2 pb-1.5 bg-[#060A13] border-t border-cyanGlow/15 grid grid-cols-4 gap-2 z-30">
+            <!-- TURBO -->
+            <button id="btn-b-turbo" onclick="activateBooster('turbo')" class="booster-card relative overflow-hidden py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5">
+                <svg class="w-6 h-6 text-cyanGlow drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 13l4-4"/><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="13" r="1.5" fill="currentColor"/><path d="M3 10h2M4 14h2"/>
+                </svg>
+                <span class="font-mono text-[9.5px] font-extrabold tracking-wide text-slate-100">TURBO</span>
+                <span id="cd-turbo" class="hidden absolute inset-0 bg-[#050811]/88 flex items-center justify-center font-mono text-xs font-extrabold text-cyanGlow"></span>
+            </button>
+
+            <!-- SHIELD -->
+            <button id="btn-b-shield" onclick="activateBooster('shield')" class="booster-card relative overflow-hidden py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5">
+                <svg class="w-6 h-6 text-cyanGlow drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z" fill="rgba(56,189,248,0.16)"/><path d="M12 7v10"/>
+                </svg>
+                <span class="font-mono text-[9.5px] font-extrabold tracking-wide text-slate-100">SHIELD</span>
+                <span id="cd-shield" class="hidden absolute inset-0 bg-[#050811]/88 flex items-center justify-center font-mono text-xs font-extrabold text-cyanGlow"></span>
+            </button>
+
+            <!-- FIRE RATE -->
+            <button id="btn-b-firerate" onclick="activateBooster('firerate')" class="booster-card relative overflow-hidden py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5">
+                <svg class="w-6 h-6 text-cyanGlow drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 7h9l3 1.5L13 10H4z" fill="rgba(56,189,248,0.2)"/><path d="M6 12h11l3 1.5L17 15H6z" fill="rgba(56,189,248,0.2)"/><path d="M4 17h9l3 1.5L13 20H4z" fill="rgba(56,189,248,0.2)"/>
+                </svg>
+                <span class="font-mono text-[9.5px] font-extrabold tracking-wide text-slate-100">FIRE RATE</span>
+                <span id="cd-firerate" class="hidden absolute inset-0 bg-[#050811]/88 flex items-center justify-center font-mono text-xs font-extrabold text-cyanGlow"></span>
+            </button>
+
+            <!-- DP BOOST -->
+            <button id="btn-b-dp" onclick="activateBooster('dp')" class="booster-card relative overflow-hidden py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5">
+                <svg class="w-6 h-6 text-cyanGlow drop-shadow-[0_0_6px_rgba(56,189,248,0.8)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9.5" fill="rgba(56,189,248,0.12)"/><path d="M7.5 16.5l3.5-2.5 2-4.5 2.5-1.5 1 1-1.5 1.5 1 3.5-2 2.5" stroke-width="1.9"/><path d="M13 14l2.5 2.5"/>
+                </svg>
+                <span class="font-mono text-[9.5px] font-extrabold tracking-wide text-slate-100">DP BOOST</span>
+                <span id="cd-dp" class="hidden absolute inset-0 bg-[#050811]/88 flex items-center justify-center font-mono text-xs font-extrabold text-cyanGlow"></span>
+            </button>
+        </div>
+
+        <!-- 4. BOTTOM STATUS STRIP -->
+        <footer class="shrink-0 px-3 py-1 bg-[#04070E] border-t border-white/[0.06] text-center font-mono text-[9px] text-slate-400 tracking-wider z-30">
+            <span id="foot-env">BITZLE MINI APP</span> <span class="text-cyanGlow">•</span> KANGAROO POOL <span class="text-cyanGlow">•</span> <span id="foot-kops" class="text-slate-200 font-bold">142 Kops/s</span>
+        </footer>
+
+    </div>
+
+    <script>
+        /* =============================================================
+           0. TELEGRAM MINI APP SDK & LOCALSTORAGE PERSISTENCE
+           ============================================================= */
+        const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+        const SAVE_KEY = 'bitzle_save_v1';
+        const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+        function initTelegram() {
+            if (!tg) return;
+            try {
+                tg.ready();
+                tg.expand();
+                if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#050811');
+                if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#060A13');
+                if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+
+                const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+                if (user && user.first_name) {
+                    const badge = document.getElementById('tg-user-badge');
+                    if (badge) {
+                        badge.textContent = `👤 COMMANDER ${user.first_name.toUpperCase()}`;
+                        badge.classList.remove('hidden');
+                    }
+                    document.getElementById('foot-env').textContent = `TG @${user.username || user.first_name}`;
+                }
+            } catch (e) {}
+        }
+
+        function haptic(kind = 'light') {
+            if (!tg || !tg.HapticFeedback) return;
+            try {
+                if (kind === 'success' || kind === 'error' || kind === 'warning') {
+                    tg.HapticFeedback.notificationOccurred(kind);
+                } else {
+                    tg.HapticFeedback.impactOccurred(kind);
+                }
+            } catch (e) {}
+        }
+
+        /* =============================================================
+           1. SMART LOCAL ASSET LOADER (/assets/) + BUILT-IN FALLBACKS
+           ============================================================= */
+        const FALLBACK_SVGS = {
+            soldier: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 116"><path d="M30,74 L43,74 L41,106 L27,106 Z" fill="#1E293B" stroke="#38BDF8" stroke-width="2"/><path d="M53,74 L66,74 L69,106 L55,106 Z" fill="#1E293B" stroke="#38BDF8" stroke-width="2"/><rect x="65" y="6" width="10" height="54" rx="3" fill="#64748B" stroke="#38BDF8" stroke-width="1.8"/><path d="M26,38 L70,38 L66,76 L30,76 Z" fill="#1E293B" stroke="#38BDF8" stroke-width="2"/><rect x="33" y="42" width="30" height="26" rx="6" fill="#0B1120" stroke="#38BDF8" stroke-width="2"/><rect x="38" y="47" width="20" height="16" rx="3.5" fill="#38BDF8"/><circle cx="48" cy="26" r="15" fill="#1E293B" stroke="#7DD3FC" stroke-width="2"/></svg>`,
+            enemy: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 104"><rect x="26" y="66" width="13" height="28" rx="4" fill="#0F172A" stroke="#EF4444" stroke-width="2"/><rect x="49" y="66" width="13" height="28" rx="4" fill="#0F172A" stroke="#EF4444" stroke-width="2"/><path d="M24,36 L64,36 L60,70 L28,70 Z" fill="#1E293B" stroke="#EF4444" stroke-width="2"/><polygon points="44,44 52,52 44,60 36,52" fill="#EF4444"/><circle cx="44" cy="23" r="14" fill="#1E293B" stroke="#F87171" stroke-width="2"/><path d="M33,22 L55,22 L52,28 L36,28 Z" fill="#EF4444"/></svg>`,
+            drone: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 86"><line x1="20" y1="20" x2="76" y2="66" stroke="#EF4444" stroke-width="4"/><line x1="76" y1="20" x2="20" y2="66" stroke="#EF4444" stroke-width="4"/><g fill="rgba(239,68,68,0.22)" stroke="#EF4444" stroke-width="2.2"><ellipse cx="20" cy="20" rx="15" ry="11"/><ellipse cx="76" cy="20" rx="15" ry="11"/><ellipse cx="20" cy="64" rx="15" ry="11"/><ellipse cx="76" cy="64" rx="15" ry="11"/></g><polygon points="48,18 66,30 66,54 48,66 30,54 30,30" fill="#1E293B" stroke="#EF4444" stroke-width="2.4"/><circle cx="48" cy="42" r="10" fill="#EF4444"/></svg>`,
+            barrel: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 96"><path d="M14,24 L70,24 L70,74 A28,12 0 0,1 14,74 Z" fill="#D97706" stroke="#FDE68A" stroke-width="2.4"/><ellipse cx="42" cy="24" rx="28" ry="12" fill="#B45309" stroke="#FEF08A" stroke-width="2.4"/><circle cx="42" cy="52" r="10" fill="#FEF08A"/></svg>`,
+            dpCrate: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 84"><polygon points="42,8 74,24 74,60 42,76 10,60 10,24" fill="#0F172A" stroke="#38BDF8" stroke-width="3"/><polygon points="42,8 74,24 42,40 10,24" fill="#0284C7" stroke="#7DD3FC" stroke-width="2"/><polygon points="42,16 54,24 42,32 30,24" fill="#E0F2FE"/></svg>`,
+            boss: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 168"><rect x="40" y="108" width="32" height="48" rx="7" fill="#0F172A" stroke="#EF4444" stroke-width="3"/><rect x="108" y="108" width="32" height="48" rx="7" fill="#0F172A" stroke="#EF4444" stroke-width="3"/><polygon points="48,30 132,30 144,84 120,122 60,122 36,84" fill="#1E293B" stroke="#EF4444" stroke-width="3.5"/><circle cx="90" cy="82" r="19" fill="#EF4444"/><rect x="62" y="38" width="56" height="28" rx="9" fill="#0F172A" stroke="#F87171" stroke-width="2.5"/></svg>`,
+            bg_bridge: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#070B14"/><polygon points="20,8 44,8 60,64 4,64" fill="#131F3A" stroke="#38BDF8" stroke-width="2"/></svg>`,
+            gate1: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="44" rx="6" fill="rgba(56,189,248,0.28)" stroke="#38BDF8" stroke-width="3"/></svg>`,
+            gate2: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="44" rx="6" fill="rgba(239,68,68,0.28)" stroke="#EF4444" stroke-width="3"/></svg>`
+        };
+
+        const ASSET_CONFIG = [
+            { key: 'bg_bridge', bases: ['bg_bridge'],               exts: ['jpg', 'jpeg', 'png', 'webp'], isBg: true },
+            { key: 'soldier',   bases: ['soldier'],                 exts: ['webp', 'png', 'jpg', 'jpeg'] },
+            { key: 'enemy',     bases: ['enemy'],                   exts: ['png', 'webp', 'jpg', 'jpeg'] },
+            { key: 'drone',     bases: ['drone'],                   exts: ['png', 'webp', 'jpg', 'jpeg'] },
+            { key: 'barrel',    bases: ['barrel'],                  exts: ['png', 'webp', 'jpg', 'jpeg'] },
+            { key: 'dpCrate',   bases: ['dp_crate'],                exts: ['png', 'webp', 'jpg', 'jpeg'] },
+            { key: 'boss',      bases: ['boss'],                    exts: ['png', 'webp', 'jpg', 'jpeg'] },
+            { key: 'gate1',     bases: ['gate-1', 'gate1', 'neon'], exts: ['png', 'webp', 'jpg', 'jpeg'], isGate: true },
+            { key: 'gate2',     bases: ['gate-2', 'gate2'],         exts: ['png', 'webp', 'jpg', 'jpeg'], isGate: true }
+        ];
+
+        const SPRITES = {};
+        let customBgLoaded = false;
+        const customGatesLoaded = { gate1: false, gate2: false };
+        const tintedGateCache = {};
+
+        function getTintedGate(img, key, col) {
+            if (col === 'cyan') return img;
+            const cacheKey = `${key}_${col}`;
+            if (tintedGateCache[cacheKey]) return tintedGateCache[cacheKey];
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+            if (!w || !h) return img;
+
+            const off = document.createElement('canvas');
+            off.width = w;
+            off.height = h;
+            const octx = off.getContext('2d');
+            octx.drawImage(img, 0, 0, w, h);
+            octx.globalCompositeOperation = 'color';
+            octx.fillStyle = col === 'red' ? '#FF1A1A' : '#B946FF';
+            octx.fillRect(0, 0, w, h);
+            octx.globalCompositeOperation = 'source-atop';
+            octx.fillStyle = col === 'red' ? 'rgba(239, 68, 68, 0.28)' : 'rgba(168, 85, 247, 0.24)';
+            octx.fillRect(0, 0, w, h);
+            octx.globalCompositeOperation = 'destination-in';
+            octx.drawImage(img, 0, 0, w, h);
+
+            tintedGateCache[cacheKey] = off;
+            return off;
+        }
+
+        function svgToUrl(svg) {
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.trim());
+        }
+
+        function tryLoadLocalAsset(cfg, candIdx = 0) {
+            const statusEl = document.getElementById('status-' + cfg.key);
+            const thumbEl = document.getElementById('thumb-' + cfg.key);
+            const candidates = [];
+            for (const b of cfg.bases) {
+                for (const e of cfg.exts) candidates.push(`assets/${b}.${e}`);
+            }
+
+            if (candIdx >= candidates.length) {
+                const fallbackUrl = svgToUrl(FALLBACK_SVGS[cfg.key]);
+                if (cfg.isBg) {
+                    SPRITES.bg_bridge = null;
+                    customBgLoaded = false;
+                } else if (cfg.isGate) {
+                    SPRITES[cfg.key] = null;
+                    customGatesLoaded[cfg.key] = false;
+                } else {
+                    const img = new Image();
+                    img.src = fallbackUrl;
+                    SPRITES[cfg.key] = img;
+                }
+                if (thumbEl) thumbEl.src = fallbackUrl;
+                if (cfg.key === 'soldier') document.getElementById('preview-hero-icon').src = fallbackUrl;
+                if (statusEl) {
+                    statusEl.textContent = cfg.isBg ? 'Procedural 2.5D Bridge' : (cfg.isGate ? 'Procedural Neon Gate' : 'Fallback (not in /assets/)');
+                    statusEl.className = 'text-[10px] font-mono text-slate-400';
+                }
+                return;
+            }
+
+            const path = candidates[candIdx];
+            const img = new Image();
+            img.onload = () => {
+                SPRITES[cfg.key] = img;
+                if (cfg.isBg) customBgLoaded = true;
+                if (cfg.isGate) {
+                    customGatesLoaded[cfg.key] = true;
+                    delete tintedGateCache[cfg.key + '_red'];
+                    delete tintedGateCache[cfg.key + '_purple'];
+                }
+                if (thumbEl) thumbEl.src = path;
+                if (cfg.key === 'soldier') document.getElementById('preview-hero-icon').src = path;
+                if (statusEl) {
+                    statusEl.textContent = `Loaded: ${path} ✓`;
+                    statusEl.className = 'text-[10px] font-mono text-emerald-400 font-bold';
+                }
+            };
+            img.onerror = () => tryLoadLocalAsset(cfg, candIdx + 1);
+            img.src = path;
+        }
+
+        function initSprites() {
+            ASSET_CONFIG.forEach(cfg => tryLoadLocalAsset(cfg, 0));
+        }
+
+        function loadCustomPng(ev, key) {
+            const file = ev.target.files && ev.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    SPRITES[key] = img;
+                    if (key === 'bg_bridge') customBgLoaded = true;
+                    if (key === 'gate1' || key === 'gate2') {
+                        customGatesLoaded[key] = true;
+                        delete tintedGateCache[key + '_red'];
+                        delete tintedGateCache[key + '_purple'];
+                    }
+                    document.getElementById('thumb-' + key).src = e.target.result;
+                    document.getElementById('status-' + key).textContent = `Swapped: ${file.name} ✓`;
+                    document.getElementById('status-' + key).className = 'text-[10px] font-mono text-emerald-400 font-bold';
+                    if (key === 'soldier') document.getElementById('preview-hero-icon').src = e.target.result;
+                    showToast(`🖼️ Updated ${key} live!`);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function openAssetModal() { document.getElementById('overlay-assets').classList.remove('hidden'); }
+        function closeAssetModal() { document.getElementById('overlay-assets').classList.add('hidden'); }
+
+        /* =============================================================
+           2. WEB AUDIO SYNTHESIZER
+           ============================================================= */
+        let audioCtx = null, soundOn = false, lastShotSfx = 0;
+        function toggleSound() {
+            soundOn = !soundOn;
+            document.getElementById('btn-sound').textContent = soundOn ? '🔊' : '🔇';
+            if (soundOn && !audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (soundOn) playTone(660, 0.08, 'sine', 0.03);
+            haptic('light');
+        }
+        function playTone(freq, dur, type = 'sine', vol = 0.03, endFreq = null) {
+            if (!soundOn || !audioCtx) return;
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + dur);
+                g.gain.setValueAtTime(vol, audioCtx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+                osc.connect(g); g.connect(audioCtx.destination);
+                osc.start(); osc.stop(audioCtx.currentTime + dur);
+            } catch (e) {}
+        }
+
+        /* =============================================================
+           3. 2.5D PERSPECTIVE PROJECTION ENGINE
+           ============================================================= */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let cw = 390, ch = 580;
+
+        function proj(laneX, z) {
+            const horizonY = ch * 0.18;
+            const bottomY = ch * 0.89;
+            const topW = cw * 0.38;
+            const botW = cw * 0.94;
+
+            const zc = Math.max(0, z);
+            const p = Math.pow(zc, 1.72);
+            const y = horizonY + (bottomY - horizonY) * p;
+            const roadW = topW + (botW - topW) * p;
+            const x = cw * 0.5 + laneX * (roadW * 0.5);
+            const scale = 0.30 + 0.86 * Math.pow(zc, 1.38);
+            return { x, y, roadW, scale };
+        }
+
+        function resizeCanvas() {
+            const box = document.getElementById('canvas-container');
+            if (!box) return;
+            const r = box.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            cw = r.width; ch = r.height;
+            canvas.width = cw * dpr; canvas.height = ch * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+        }
+
+        /* =============================================================
+           4. GAME STATE, AUTO-SAVE & SQUAD FORMATION
+           ============================================================= */
+        const state = {
+            running: false,
+            proMode: false,
+            cpuPower: 30,
+            stage: 1,
+            army: 12,
+            score: 0,
+            highScore: 0,
+            shards: 150,
+            weaponLvl: 1,
+            boostPackUnlocked: false,
+            adFirepowerActive: false,
+            dpCount: 18,
+            upgArmy: 1,
+            upgDmg: 1,
+            upgRate: 1,
+            dailyClaimTs: 0,
+            distance: 0,
+            stageLen: 1.0,
+            bossSpawned: false,
+            roadPhase: 0,
+            dpTimer: 0,
+            nextEventDist: 0.05,
+            eventIdx: 0,
+            hintTimer: 4.5,
+            boosters: {
+                turbo: { active: 0, cd: 0 },
+                shield: { active: 0, cd: 0 },
+                firerate: { active: 0, cd: 0 },
+                dp: { active: 0, cd: 0 }
+            }
+        };
+
+        function saveProgress() {
+            try {
+                if (state.score > state.highScore) state.highScore = state.score;
+                const payload = {
+                    shards: state.shards,
+                    highScore: state.highScore,
+                    dpCount: state.dpCount,
+                    upgArmy: state.upgArmy,
+                    upgDmg: state.upgDmg,
+                    upgRate: state.upgRate,
+                    boostPackUnlocked: state.boostPackUnlocked,
+                    dailyClaimTs: state.dailyClaimTs,
+                    cpuPower: state.cpuPower
+                };
+                localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+            } catch (e) {}
+        }
+
+        function loadProgress() {
+            try {
+                const raw = localStorage.getItem(SAVE_KEY);
+                if (!raw) return;
+                const d = JSON.parse(raw);
+                if (typeof d.shards === 'number') state.shards = d.shards;
+                if (typeof d.highScore === 'number') state.highScore = d.highScore;
+                if (typeof d.dpCount === 'number') state.dpCount = d.dpCount;
+                if (typeof d.upgArmy === 'number') state.upgArmy = d.upgArmy;
+                if (typeof d.upgDmg === 'number') state.upgDmg = d.upgDmg;
+                if (typeof d.upgRate === 'number') state.upgRate = d.upgRate;
+                if (typeof d.boostPackUnlocked === 'boolean') state.boostPackUnlocked = d.boostPackUnlocked;
+                if (typeof d.dailyClaimTs === 'number') state.dailyClaimTs = d.dailyClaimTs;
+                if (typeof d.cpuPower === 'number') setCpuPower(d.cpuPower);
+
+                document.getElementById('tel-dp').textContent = state.dpCount;
+                document.getElementById('pro-dp').textContent = state.dpCount;
+                if (state.highScore > 0) {
+                    const bestEl = document.getElementById('start-best-score');
+                    bestEl.textContent = `🏆 BEST SCORE: ${state.highScore.toLocaleString()} • ◆ ${state.shards}`;
+                    bestEl.classList.remove('hidden');
+                }
+            } catch (e) {}
+        }
+
+        function resetSaveData() {
+            try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+            state.shards = 150;
+            state.highScore = 0;
+            state.score = 0;
+            state.dpCount = 18;
+            state.upgArmy = 1;
+            state.upgDmg = 1;
+            state.upgRate = 1;
+            state.boostPackUnlocked = false;
+            state.adFirepowerActive = false;
+            state.dailyClaimTs = 0;
+            document.getElementById('tel-dp').textContent = state.dpCount;
+            document.getElementById('pro-dp').textContent = state.dpCount;
+            document.getElementById('start-best-score').classList.add('hidden');
+            syncHUD();
+            syncModal();
+            showToast('Save data reset to fresh start');
+            haptic('warning');
+        }
+
+        const player = { laneX: 0, targetLaneX: 0, vx: 0, lean: 0, z: 0.96 };
+        const keys = { left: false, right: false };
+
+        const MAX_VISIBLE = 30;
+        const soldierFireTimers = Array.from({ length: MAX_VISIBLE }, (_, i) => (i * 0.037) % 0.24);
+        const soldierFlash = new Float32Array(MAX_VISIBLE);
+        const soldierRecoil = new Float32Array(MAX_VISIBLE);
+
+        let bullets = [], enemyBullets = [], gates = [], barrels = [], enemies = [], particles = [], explosions = [], floats = [];
+
+        function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+        let dragging = false;
+        function steerToClientX(clientX) {
+            const r = canvas.getBoundingClientRect();
+            const px = clientX - r.left;
+            const { roadW } = proj(0, player.z);
+            const norm = (px - cw * 0.5) / (roadW * 0.5);
+            player.targetLaneX = clamp(norm, -0.74, 0.74);
+            state.hintTimer = 0;
+        }
+        canvas.addEventListener('pointerdown', e => {
+            if (!state.running) return;
+            dragging = true;
+            steerToClientX(e.clientX);
+        });
+        window.addEventListener('pointermove', e => {
+            if (dragging && state.running) steerToClientX(e.clientX);
+        });
+        window.addEventListener('pointerup', () => { dragging = false; });
+
+        window.addEventListener('keydown', e => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; state.hintTimer = 0; }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; state.hintTimer = 0; }
+        });
+        window.addEventListener('keyup', e => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+        });
+
+        function getSquadFormation() {
+            const visible = Math.min(MAX_VISIBLE, Math.max(0, Math.floor(state.army)));
+            const list = [];
+            if (visible === 0) return list;
+
+            list.push({ idx: 0, laneX: player.laneX, z: player.z, isLead: true });
+
+            const rest = visible - 1;
+            const cols = rest <= 4 ? rest : (rest <= 12 ? 4 : (rest <= 20 ? 5 : 6));
+            for (let i = 0; i < rest; i++) {
+                const row = Math.floor(i / cols);
+                const col = i % cols;
+                const rowCount = Math.min(cols, rest - row * cols);
+                const spacing = cols <= 4 ? 0.165 : (cols === 5 ? 0.14 : 0.12);
+                const laneOffset = (col - (rowCount - 1) / 2) * spacing;
+                const zPos = player.z - 0.055 - row * 0.044;
+                list.push({
+                    idx: i + 1,
+                    laneX: clamp(player.laneX + laneOffset, -0.88, 0.88),
+                    z: zPos,
+                    isLead: false
+                });
+            }
+            return list;
+        }
+
+        /* =============================================================
+           5. STAGE & ENTITY SPAWNERS
+           ============================================================= */
+        function getStartArmy() {
+            let base = 12 + (state.upgArmy - 1) * 4;
+            if (state.adFirepowerActive) base *= 2;
+            return base;
+        }
+        function getDmgMult() {
+            let m = 1.5 + (state.upgDmg - 1) * 0.35;
+            if (state.boostPackUnlocked) m *= 2.5;
+            if (state.adFirepowerActive) m *= 2.0;
+            return m;
+        }
+        function getRateMult() { return 1 + (state.upgRate - 1) * 0.15; }
+
+        function startStage(num, instantBoss = false) {
+            state.stage = num;
+            state.army = getStartArmy();
+            state.weaponLvl = state.boostPackUnlocked ? 5 : (state.adFirepowerActive ? 4 : 1);
+            state.distance = instantBoss ? 1.0 : 0;
+            state.stageLen = num === 1 ? 1.0 : (num === 2 ? 1.25 : 1.4);
+            state.bossSpawned = false;
+            state.nextEventDist = 0.04;
+            state.eventIdx = 0;
+            state.dpTimer = 0;
+            state.hintTimer = num === 1 ? 4.5 : 0;
+
+            bullets = []; enemyBullets = []; gates = []; barrels = []; enemies = []; particles = []; explosions = []; floats = [];
+            player.laneX = 0; player.targetLaneX = 0; player.vx = 0; player.lean = 0;
+
+            document.getElementById('overlay-start').classList.add('hidden');
+            document.getElementById('overlay-modal').classList.add('hidden');
+            state.running = true;
+            if (instantBoss) spawnBoss();
+            syncHUD();
+            haptic('medium');
+            playTone(480, 0.12, 'triangle', 0.035, 880);
+        }
+
+        function jumpToHardWall() {
+            if (state.proMode) toggleProMode();
+            startStage(3, true);
+            showToast('⚠️ Stage 03 Hard Wall: ENTROPY OVERLORD!');
+        }
+
+        function spawnGatePair() {
+            let left, right;
+            if (state.stage === 1) {
+                left = Math.random() < 0.58
+                    ? { kind: 'mul', val: 2, sub: '+ ARMY', col: 'cyan' }
+                    : { kind: 'mul', val: 5, sub: 'UPGRADE', col: 'purple' };
+                right = { kind: 'add', val: -5, sub: 'SHOOT TO FIX', col: 'red' };
+            } else if (state.stage === 2) {
+                left = Math.random() < 0.5
+                    ? { kind: 'mul', val: 2, sub: '+ ARMY', col: 'cyan' }
+                    : { kind: 'add', val: 10, sub: '+ ARMY', col: 'cyan' };
+                right = { kind: 'add', val: -9, sub: 'SHOOT TO FIX', col: 'red' };
+            } else {
+                left = { kind: 'add', val: 8, sub: '+ ARMY', col: 'cyan' };
+                right = { kind: 'add', val: -14, sub: 'SHOOT TO FIX', col: 'red' };
+            }
+            if (Math.random() < 0.5) [left, right] = [right, left];
+            const pairId = Math.random();
+            gates.push(
+                { laneMin: -0.98, laneMax: -0.02, z: 0.03, ...left, pairId, hit: 0, used: false },
+                { laneMin: 0.02, laneMax: 0.98, z: 0.03, ...right, pairId, hit: 0, used: false }
+            );
+        }
+
+        function spawnBarrel(isDp = false) {
+            const laneX = (Math.random() * 1.1) - 0.55;
+            const hp = isDp ? 18 : (state.stage === 1 ? 35 : (state.stage === 2 ? 70 : 120));
+            barrels.push({ laneX, z: 0.01, hp, maxHp: hp, isDp, hit: 0 });
+        }
+
+        function spawnEnemyWave() {
+            const count = state.stage === 1 ? 5 : (state.stage === 2 ? 7 : 9);
+            const hp = state.stage === 1 ? 26 : (state.stage === 2 ? 62 : 130);
+            for (let i = 0; i < count; i++) {
+                const frac = count > 1 ? (i / (count - 1)) * 1.44 - 0.72 : 0;
+                const isDrone = (state.stage >= 2 && i % 2 === 0) || Math.random() < 0.5;
+                enemies.push({
+                    laneX: clamp(frac + (Math.random() * 0.1 - 0.05), -0.8, 0.8),
+                    z: 0.01 - (i % 2) * 0.05,
+                    hp, maxHp: hp,
+                    type: isDrone ? 'drone' : 'enemy',
+                    isBoss: false,
+                    speedZ: state.stage === 1 ? 0.125 : (state.stage === 2 ? 0.15 : 0.17),
+                    dmg: state.stage === 1 ? 2 : (state.stage === 2 ? 4 : 7),
+                    hit: 0
+                });
+            }
+        }
+
+        function spawnBoss() {
+            state.bossSpawned = true;
+            const hp = state.stage === 1 ? 480 : (state.stage === 2 ? 1500 : 6800);
+            enemies.push({
+                laneX: 0, z: 0.04,
+                hp, maxHp: hp,
+                type: 'boss',
+                isBoss: true,
+                speedZ: state.stage === 3 ? 0.048 : 0.038,
+                dmg: 999,
+                hit: 0
+            });
+            showToast(state.stage === 3 ? '⚠️ HARD WALL: ENTROPY OVERLORD!' : `⚠️ STAGE 0${state.stage} BOSS INCOMING!`);
+            haptic('heavy');
+            playTone(130, 0.35, 'sawtooth', 0.045, 75);
+        }
+
+        /* =============================================================
+           6. UPDATE LOOP
+           ============================================================= */
+        function update(dt) {
+            for (const k of Object.keys(state.boosters)) {
+                const b = state.boosters[k];
+                if (b.active > 0) b.active = Math.max(0, b.active - dt);
+                const btnEl = document.getElementById('btn-b-' + k);
+                if (btnEl) btnEl.classList.toggle('booster-active', b.active > 0);
+                if (b.cd > 0) {
+                    b.cd = Math.max(0, b.cd - dt);
+                    const el = document.getElementById('cd-' + k);
+                    if (b.cd > 0) { el.classList.remove('hidden'); el.textContent = Math.ceil(b.cd) + 's'; }
+                    else el.classList.add('hidden');
+                }
+            }
+
+            if (!state.running || state.proMode) return;
+            if (state.hintTimer > 0) state.hintTimer = Math.max(0, state.hintTimer - dt);
+
+            const steerSpeed = state.boosters.turbo.active > 0 ? 2.5 : 1.9;
+            if (keys.left) player.targetLaneX -= steerSpeed * dt;
+            if (keys.right) player.targetLaneX += steerSpeed * dt;
+            player.targetLaneX = clamp(player.targetLaneX, -0.74, 0.74);
+
+            const prevLaneX = player.laneX;
+            const steerSmooth = 1 - Math.exp(-11 * dt);
+            player.laneX += (player.targetLaneX - player.laneX) * steerSmooth;
+            player.vx = (player.laneX - prevLaneX) / Math.max(0.008, dt);
+            const targetLean = clamp(player.vx * 0.032, -0.075, 0.075);
+            player.lean += (targetLean - player.lean) * (1 - Math.exp(-10 * dt));
+
+            const zScroll = (state.bossSpawned ? 0.10 : 0.185) * (state.boosters.turbo.active > 0 ? 1.35 : 1);
+            state.roadPhase = (state.roadPhase + zScroll * dt * 2.5) % 1;
+
+            if (!state.bossSpawned) {
+                state.distance += zScroll * dt * 0.22;
+                if (state.distance >= state.stageLen) {
+                    spawnBoss();
+                } else if (state.distance >= state.nextEventDist) {
+                    const m = state.eventIdx % 3;
+                    if (m === 0) spawnGatePair();
+                    else if (m === 1) spawnEnemyWave();
+                    else { spawnBarrel(false); spawnEnemyWave(); }
+                    state.eventIdx++;
+                    state.nextEventDist += 0.135;
+                }
+            }
+
+            state.dpTimer += dt * (state.boosters.dp.active > 0 ? 2 : 1);
+            if (state.dpTimer >= 9.0) {
+                state.dpTimer = 0;
+                logNewDp();
+                spawnBarrel(true);
+                showToast('⚡ Kangaroo DP Found! Cyan DP Crate Dropped');
+                haptic('light');
+                playTone(820, 0.14, 'sine', 0.035, 1200);
+            }
+
+            const squad = getSquadFormation();
+            const rateBoost = state.boosters.firerate.active > 0 ? 1.85 : 1;
+            const fireInterval = Math.max(0.12, 0.30 / (getRateMult() * rateBoost));
+            const boltColor = state.weaponLvl >= 4 ? '#FDE047' : (state.weaponLvl === 3 ? '#C084FC' : '#38BDF8');
+
+            const armyBonus = 1 + Math.max(0, state.army - squad.length) * 0.035;
+            const perBoltDmg = (2.1 + state.weaponLvl * 0.75) * getDmgMult() * armyBonus;
+
+            for (const s of squad) {
+                const idx = s.idx;
+                if (soldierFlash[idx] > 0) soldierFlash[idx] = Math.max(0, soldierFlash[idx] - dt * 15);
+                if (soldierRecoil[idx] > 0) soldierRecoil[idx] = Math.max(0, soldierRecoil[idx] - dt * 14);
+
+                soldierFireTimers[idx] += dt;
+                if (soldierFireTimers[idx] >= fireInterval) {
+                    soldierFireTimers[idx] -= fireInterval;
+                    soldierFlash[idx] = 1;
+                    soldierRecoil[idx] = 1;
+
+                    const barrelLaneX = clamp(s.laneX + 0.022, -0.93, 0.93);
+                    const barrelZ = s.z - 0.022;
+                    bullets.push({
+                        laneX: barrelLaneX,
+                        z: barrelZ,
+                        vz: 1.75,
+                        dmg: perBoltDmg,
+                        col: boltColor
+                    });
+
+                    const now = performance.now();
+                    if (now - lastShotSfx > 95) {
+                        lastShotSfx = now;
+                        playTone(540 + state.weaponLvl * 55 + Math.random() * 40, 0.035, 'triangle', 0.013, 240);
+                    }
+                }
+            }
+
+            // Update Bullets
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.z -= b.vz * dt;
+                if (b.z <= 0.005) { bullets.splice(i, 1); continue; }
+
+                let hit = false;
+                for (const g of gates) {
+                    if (g.used || g.kind !== 'add') continue;
+                    if (Math.abs(b.z - g.z) < 0.045 && b.laneX >= g.laneMin && b.laneX <= g.laneMax) {
+                        g.val += 1; g.hit = 1; hit = true;
+                        if (g.val >= 0) { g.col = 'cyan'; g.sub = '+ ARMY'; }
+                        const pt = proj(b.laneX, b.z);
+                        spawnSparks(pt.x, pt.y - 16 * pt.scale, g.val >= 0 ? '#38BDF8' : '#EF4444', 3);
+                        break;
+                    }
+                }
+                if (hit) { bullets.splice(i, 1); continue; }
+
+                for (let j = barrels.length - 1; j >= 0; j--) {
+                    const br = barrels[j];
+                    if (Math.abs(b.z - br.z) < 0.068 && Math.abs(b.laneX - br.laneX) < 0.28) {
+                        br.hp -= b.dmg; br.hit = 1; hit = true;
+                        const pt = proj(b.laneX, b.z);
+                        spawnSparks(pt.x, pt.y - 18 * pt.scale, br.isDp ? '#38BDF8' : '#F59E0B', 3);
+                        if (br.hp <= 0) { onBarrelPop(br); barrels.splice(j, 1); }
+                        break;
+                    }
+                }
+                if (hit) { bullets.splice(i, 1); continue; }
+
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const en = enemies[j];
+                    const hitW = en.isBoss ? 0.56 : 0.19;
+                    const hitZ = en.isBoss ? 0.08 : 0.05;
+                    if (Math.abs(b.z - en.z) < hitZ && Math.abs(b.laneX - en.laneX) < hitW) {
+                        en.hp -= b.dmg; en.hit = 1; hit = true;
+                        const pt = proj(b.laneX, b.z);
+                        spawnSparks(pt.x, pt.y - 18 * pt.scale, '#38BDF8', 2);
+                        if (Math.random() < 0.14) addFloat(pt.x, pt.y - 22 * pt.scale, '+10', '#38BDF8');
+                        if (en.hp <= 0) { onEnemyDestroyed(en); enemies.splice(j, 1); }
+                        break;
+                    }
+                }
+                if (hit) bullets.splice(i, 1);
+            }
+
+            // Update Gates
+            for (let i = gates.length - 1; i >= 0; i--) {
+                const g = gates[i];
+                g.z += zScroll * dt;
+                if (g.hit > 0) g.hit = Math.max(0, g.hit - dt * 6);
+                if (!g.used && Math.abs(g.z - player.z) < 0.055 && player.laneX >= g.laneMin && player.laneX <= g.laneMax) {
+                    applyGate(g);
+                    gates.forEach(o => { if (o.pairId === g.pairId) o.used = true; });
+                }
+                if (g.z > 1.15) gates.splice(i, 1);
+            }
+
+            // Update Barrels
+            for (let i = barrels.length - 1; i >= 0; i--) {
+                const br = barrels[i];
+                br.z += zScroll * 0.88 * dt;
+                if (br.hit > 0) br.hit = Math.max(0, br.hit - dt * 6);
+                if (Math.abs(br.z - player.z) < 0.068 && Math.abs(br.laneX - player.laneX) < 0.30) {
+                    onBarrelPop(br); barrels.splice(i, 1); continue;
+                }
+                if (br.z > 1.15) barrels.splice(i, 1);
+            }
+
+            // Update Enemies
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const en = enemies[i];
+                en.z += en.speedZ * dt;
+                if (!en.isBoss) en.laneX += clamp(player.laneX - en.laneX, -0.35, 0.35) * 0.45 * dt;
+                if (en.hit > 0) en.hit = Math.max(0, en.hit - dt * 7);
+
+                if ((en.type === 'enemy' || en.isBoss) && en.z > 0.12 && en.z < 0.72) {
+                    const fireChance = en.isBoss ? 1.5 * dt : 0.28 * dt;
+                    if (Math.random() < fireChance) {
+                        enemyBullets.push({
+                            laneX: en.laneX + (en.isBoss ? (Math.random() * 0.5 - 0.25) : 0),
+                            z: en.z + 0.03,
+                            vz: 0.72
+                        });
+                    }
+                }
+
+                const hitW = en.isBoss ? 0.65 : 0.24;
+                if (Math.abs(en.z - player.z) < 0.06 && Math.abs(en.laneX - player.laneX) < hitW) {
+                    const pt = proj(en.laneX, en.z);
+                    if (en.isBoss) {
+                        state.army = 0;
+                    } else if (state.boosters.shield.active > 0) {
+                        spawnExplosion(pt.x, pt.y - 16, '#38BDF8', 26);
+                        addFloat(pt.x, pt.y - 26, 'BLOCKED', '#7DD3FC');
+                        haptic('light');
+                        enemies.splice(i, 1);
+                    } else {
+                        state.army = Math.max(0, state.army - en.dmg);
+                        spawnExplosion(pt.x, pt.y - 16, '#EF4444', 24);
+                        addFloat(pt.x, pt.y - 26, `-${en.dmg}`, '#FB7185');
+                        haptic('medium');
+                        enemies.splice(i, 1);
+                        playTone(170, 0.08, 'sawtooth', 0.04, 95);
+                    }
+                    if (state.army <= 0) { endStage(false); return; }
+                } else if (en.z > 1.16) {
+                    enemies.splice(i, 1);
+                }
+            }
+
+            // Update Enemy Bullets
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const eb = enemyBullets[i];
+                eb.z += eb.vz * dt;
+                if (Math.abs(eb.z - player.z) < 0.04 && Math.abs(eb.laneX - player.laneX) < 0.30) {
+                    const pt = proj(eb.laneX, eb.z);
+                    spawnSparks(pt.x, pt.y - 16, state.boosters.shield.active > 0 ? '#38BDF8' : '#EF4444', 3);
+                    enemyBullets.splice(i, 1);
+                    continue;
+                }
+                if (eb.z > 1.12) enemyBullets.splice(i, 1);
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 3.0;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = explosions.length - 1; i >= 0; i--) {
+                explosions[i].life -= dt * 3.2;
+                if (explosions[i].life <= 0) explosions.splice(i, 1);
+            }
+            for (let i = floats.length - 1; i >= 0; i--) {
+                floats[i].y -= 44 * dt; floats[i].life -= dt * 1.5;
+                if (floats[i].life <= 0) floats.splice(i, 1);
+            }
+
+            syncHUD();
+        }
+
+        function applyGate(g) {
+            const before = state.army;
+            const pt = proj(player.laneX, player.z);
+            if (g.kind === 'mul') {
+                if (g.col === 'purple') {
+                    state.weaponLvl = Math.min(5, state.weaponLvl + 1);
+                    state.army = Math.min(999, state.army + 10);
+                    addFloat(pt.x, pt.y - 54, `×${g.val} UPGRADE!`, '#C084FC');
+                } else {
+                    state.army = Math.min(999, Math.round(state.army * g.val));
+                    addFloat(pt.x, pt.y - 54, `+${state.army - before} ARMY`, '#38BDF8');
+                }
+                haptic('medium');
+            } else {
+                state.army = Math.max(0, Math.min(999, state.army + g.val));
+                const d = state.army - before;
+                addFloat(pt.x, pt.y - 54, d >= 0 ? `+${d} ARMY` : `${d}`, d >= 0 ? '#38BDF8' : '#EF4444');
+                haptic(d >= 0 ? 'medium' : 'error');
+            }
+            spawnSparks(pt.x, pt.y - 24, g.col === 'red' ? '#EF4444' : '#38BDF8', 16);
+            playTone(g.col === 'red' ? 190 : 660, 0.14, 'sine', 0.04, g.col === 'red' ? 110 : 1020);
+            if (state.army <= 0) endStage(false);
+        }
+
+        function onBarrelPop(br) {
+            const pt = proj(br.laneX, br.z);
+            spawnExplosion(pt.x, pt.y - 18, br.isDp ? '#38BDF8' : '#F59E0B', 38);
+            haptic('heavy');
+            playTone(740, 0.16, 'triangle', 0.045, 1220);
+            if (br.isDp) {
+                state.shards += 40; state.army += 6; state.score += 250;
+                addFloat(pt.x, pt.y - 30, 'DP +6 ARMY • +40◆', '#38BDF8');
+            } else {
+                if (state.weaponLvl < 5) {
+                    state.weaponLvl++;
+                    addFloat(pt.x, pt.y - 30, `WEAPON UPGRADE [LVL ${state.weaponLvl}]`, '#FDE047');
+                } else {
+                    state.army += 12;
+                    addFloat(pt.x, pt.y - 30, 'MAX WPN +12 ARMY!', '#FDE047');
+                }
+            }
+            saveProgress();
+        }
+
+        function onEnemyDestroyed(en) {
+            const pt = proj(en.laneX, en.z);
+            spawnExplosion(pt.x, pt.y - 20, en.isBoss ? '#F59E0B' : '#EF4444', en.isBoss ? 68 : 26);
+            spawnSparks(pt.x, pt.y - 20, en.isBoss ? '#F59E0B' : '#FB7185', en.isBoss ? 36 : 10);
+            const pts = en.isBoss ? state.stage * 1500 : 100;
+            const sh = en.isBoss ? state.stage * 120 : 10;
+            state.score += pts; state.shards += sh;
+            addFloat(pt.x, pt.y - 34, `+${pts}`, en.isBoss ? '#FDE047' : '#38BDF8');
+            if (en.isBoss) {
+                haptic('success');
+                playTone(523, 0.25, 'triangle', 0.055, 1046);
+                endStage(true);
+            } else {
+                haptic('light');
+            }
+        }
+
+        /* =============================================================
+           7. 2.5D PERSPECTIVE RENDERER
+           ============================================================= */
+        function drawBridge(ts) {
+            if (customBgLoaded && SPRITES.bg_bridge && SPRITES.bg_bridge.complete) {
+                ctx.drawImage(SPRITES.bg_bridge, 0, 0, cw, ch);
+                const vig = ctx.createLinearGradient(0, 0, 0, ch);
+                vig.addColorStop(0, 'rgba(6, 10, 19, 0.30)');
+                vig.addColorStop(0.5, 'rgba(6, 10, 19, 0.06)');
+                vig.addColorStop(1, 'rgba(6, 10, 19, 0.36)');
+                ctx.fillStyle = vig;
+                ctx.fillRect(0, 0, cw, ch);
+            } else {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+                ctx.lineWidth = 1;
+                const step = 36;
+                for (let x = 18; x < cw; x += step) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ch); ctx.stroke();
+                }
+                for (let y = (state.roadPhase * step) % step; y < ch; y += step) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cw, y); ctx.stroke();
+                }
+
+                const hGlow = ctx.createRadialGradient(cw * 0.5, ch * 0.18, 8, cw * 0.5, ch * 0.18, cw * 0.62);
+                hGlow.addColorStop(0, 'rgba(56, 189, 248, 0.26)');
+                hGlow.addColorStop(1, 'rgba(7, 11, 20, 0)');
+                ctx.fillStyle = hGlow;
+                ctx.fillRect(0, 0, cw, ch * 0.45);
+
+                const tl = proj(-1, 0), tr = proj(1, 0);
+                const bl = proj(-1, 1.18), br = proj(1, 1.18);
+
+                const deckGrad = ctx.createLinearGradient(0, tl.y, 0, bl.y);
+                deckGrad.addColorStop(0, '#090F1E');
+                deckGrad.addColorStop(0.45, '#121C34');
+                deckGrad.addColorStop(1, '#1A2744');
+
+                ctx.fillStyle = deckGrad;
+                ctx.beginPath();
+                ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y); ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y);
+                ctx.closePath(); ctx.fill();
+
+                const outTL = proj(-1.10, 0), outBL = proj(-1.10, 1.18);
+                const outTR = proj(1.10, 0), outBR = proj(1.10, 1.18);
+                ctx.fillStyle = '#0B1222';
+                ctx.beginPath(); ctx.moveTo(outTL.x, outTL.y); ctx.lineTo(tl.x, tl.y); ctx.lineTo(bl.x, bl.y); ctx.lineTo(outBL.x, outBL.y); ctx.closePath(); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(tr.x, tr.y); ctx.lineTo(outTR.x, outTR.y); ctx.lineTo(outBR.x, outBR.y); ctx.lineTo(br.x, br.y); ctx.closePath(); ctx.fill();
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(tl.x, tl.y); ctx.lineTo(bl.x, bl.y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(tr.x, tr.y); ctx.lineTo(br.x, br.y); ctx.stroke();
+            }
+
+            const pulse = 0.75 + 0.25 * Math.sin(ts * 0.005);
+            const slices = 10;
+            for (let i = 0; i < slices; i++) {
+                const z0 = (i + state.roadPhase) / slices;
+                const z1 = Math.min(1.18, z0 + 0.055);
+                if (z0 > 1.18) continue;
+
+                if (!customBgLoaded) {
+                    const p0L = proj(-1, z0), p0R = proj(1, z0);
+                    ctx.strokeStyle = `rgba(148, 163, 184, ${0.06 + z0 * 0.12})`;
+                    ctx.lineWidth = 1 + z0 * 1.2;
+                    ctx.beginPath(); ctx.moveTo(p0L.x, p0L.y); ctx.lineTo(p0R.x, p0R.y); ctx.stroke();
+                }
+
+                const c0 = proj(0, z0), c1 = proj(0, z1);
+                ctx.strokeStyle = `rgba(226, 232, 240, ${0.18 + z0 * 0.30})`;
+                ctx.lineWidth = 1.6 + z0 * 3.4;
+                ctx.beginPath(); ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.stroke();
+            }
+
+            if (!customBgLoaded) {
+                ctx.save();
+                ctx.shadowColor = '#38BDF8';
+                ctx.shadowBlur = 16 * pulse;
+                const barSegments = [[0.28, 0.44], [0.68, 0.88]];
+                for (const [za, zb] of barSegments) {
+                    const l0 = proj(-1.02, za), l1 = proj(-1.02, zb);
+                    const r0 = proj(1.02, za), r1 = proj(1.02, zb);
+                    ctx.strokeStyle = `rgba(125, 211, 252, ${0.85 * pulse})`;
+                    ctx.lineWidth = 4.5;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath(); ctx.moveTo(l0.x, l0.y); ctx.lineTo(l1.x, l1.y); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(r0.x, r0.y); ctx.lineTo(r1.x, r1.y); ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        function drawGate(g, ts) {
+            const pL = proj(g.laneMin, g.z);
+            const pR = proj(g.laneMax, g.z);
+            const gScale = 0.56 + 0.88 * Math.pow(Math.max(0, g.z), 1.15);
+            const gw = Math.max(pR.x - pL.x, cw * 0.27 * gScale);
+            const gh = 148 * gScale;
+            const centerX = (pL.x + pR.x) * 0.5;
+            const gx = centerX - gw * 0.5;
+            const gy = pL.y - gh;
+            const pillarW = Math.max(6, 10 * gScale);
+
+            const mainCol = g.col === 'purple' ? '#A855F7' : (g.col === 'cyan' ? '#38BDF8' : '#EF4444');
+            const lightCol = g.col === 'purple' ? '#E9D5FF' : (g.col === 'cyan' ? '#BAE6FD' : '#FECACA');
+
+            ctx.fillStyle = 'rgba(0,0,0,0.48)';
+            ctx.fillRect(gx, pL.y - 4 * gScale, gw, 8 * gScale);
+
+            const preferKey = g.col === 'cyan' ? 'gate1' : 'gate2';
+            const fallbackKey = preferKey === 'gate1' ? 'gate2' : 'gate1';
+            const activeGateKey = customGatesLoaded[preferKey] ? preferKey : (customGatesLoaded[fallbackKey] ? fallbackKey : null);
+            const rawGateImg = activeGateKey ? SPRITES[activeGateKey] : null;
+
+            if (rawGateImg && rawGateImg.complete) {
+                const drawImg = getTintedGate(rawGateImg, activeGateKey, g.col);
+                const padX = gw * 0.12;
+                const padY = gh * 0.08;
+
+                ctx.save();
+                ctx.shadowColor = mainCol;
+                ctx.shadowBlur = g.hit > 0 ? 28 : 16;
+                ctx.drawImage(drawImg, gx - padX, gy - padY, gw + padX * 2, gh + padY * 2);
+                if (g.hit > 0) {
+                    ctx.globalAlpha = Math.min(0.45, g.hit * 0.45);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(gx + pillarW, gy + 6, gw - pillarW * 2, gh - 12);
+                }
+                ctx.restore();
+            } else {
+                const curtainGrad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+                if (g.hit > 0) {
+                    curtainGrad.addColorStop(0, 'rgba(255,255,255,0.65)');
+                    curtainGrad.addColorStop(1, 'rgba(255,255,255,0.25)');
+                } else if (g.col === 'purple') {
+                    curtainGrad.addColorStop(0, 'rgba(168, 85, 247, 0.56)');
+                    curtainGrad.addColorStop(0.5, 'rgba(139, 92, 246, 0.28)');
+                    curtainGrad.addColorStop(1, 'rgba(168, 85, 247, 0.48)');
+                } else if (g.col === 'cyan') {
+                    curtainGrad.addColorStop(0, 'rgba(56, 189, 248, 0.54)');
+                    curtainGrad.addColorStop(0.5, 'rgba(14, 165, 233, 0.26)');
+                    curtainGrad.addColorStop(1, 'rgba(56, 189, 248, 0.48)');
+                } else {
+                    curtainGrad.addColorStop(0, 'rgba(239, 68, 68, 0.58)');
+                    curtainGrad.addColorStop(0.5, 'rgba(220, 38, 38, 0.28)');
+                    curtainGrad.addColorStop(1, 'rgba(239, 68, 68, 0.50)');
+                }
+                ctx.fillStyle = curtainGrad;
+                ctx.fillRect(gx + pillarW, gy + 3 * gScale, gw - pillarW * 2, gh - 6 * gScale);
+
+                ctx.save();
+                ctx.shadowColor = mainCol;
+                ctx.shadowBlur = 14;
+                ctx.fillStyle = mainCol;
+                ctx.fillRect(gx, gy, gw, Math.max(3, 5 * gScale));
+                ctx.fillRect(gx, gy + gh - Math.max(2.5, 4 * gScale), gw, Math.max(2.5, 4 * gScale));
+                ctx.restore();
+
+                ctx.fillStyle = '#0F172A';
+                ctx.strokeStyle = mainCol;
+                ctx.lineWidth = 1.8;
+                ctx.fillRect(gx, gy - 3 * gScale, pillarW, gh + 6 * gScale);
+                ctx.strokeRect(gx, gy - 3 * gScale, pillarW, gh + 6 * gScale);
+                ctx.fillRect(gx + gw - pillarW, gy - 3 * gScale, pillarW, gh + 6 * gScale);
+                ctx.strokeRect(gx + gw - pillarW, gy - 3 * gScale, pillarW, gh + 6 * gScale);
+            }
+
+            ctx.save();
+            ctx.shadowColor = mainCol;
+            ctx.shadowBlur = 14;
+            const fontSize = Math.max(18, Math.round(32 * gScale));
+            ctx.font = `900 ${fontSize}px "JetBrains Mono", monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const lbl = g.kind === 'mul' ? `×${g.val}` : (g.val >= 0 ? `+${g.val}` : `${g.val}`);
+            ctx.lineWidth = Math.max(2.5, 4 * gScale);
+            ctx.strokeStyle = 'rgba(5, 8, 17, 0.85)';
+            ctx.strokeText(lbl, centerX, gy + gh * 0.43);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(lbl, centerX, gy + gh * 0.43);
+            ctx.restore();
+
+            const subSize = Math.max(9.5, Math.round(12 * gScale));
+            ctx.font = `800 ${subSize}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(5, 8, 17, 0.85)';
+            ctx.strokeText(g.sub, centerX, gy + gh * 0.76);
+            ctx.fillStyle = lightCol;
+            ctx.fillText(g.sub, centerX, gy + gh * 0.76);
+        }
+
+        function drawBarrel(br, ts) {
+            const pt = proj(br.laneX, br.z);
+            const sz = 148 * pt.scale;
+            const bob = Math.sin(ts * 0.005 + br.laneX * 4) * 3.5 * pt.scale;
+
+            ctx.save();
+            const aura = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, sz * 0.56);
+            aura.addColorStop(0, br.isDp ? 'rgba(56,189,248,0.45)' : 'rgba(245,158,11,0.50)');
+            aura.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = aura;
+            ctx.beginPath(); ctx.ellipse(pt.x, pt.y, sz * 0.56, sz * 0.20, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+
+            const img = br.isDp ? SPRITES.dpCrate : SPRITES.barrel;
+            if (img && img.complete) {
+                ctx.save();
+                if (br.hit > 0.15) ctx.filter = 'brightness(1.5)';
+                ctx.drawImage(img, pt.x - sz * 0.5, pt.y - sz * 0.88 + bob, sz, sz);
+                ctx.filter = 'none';
+                ctx.restore();
+            }
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `800 ${Math.max(10, Math.round(14 * pt.scale))}px "JetBrains Mono", monospace`;
+            ctx.textAlign = 'center';
+            ctx.fillText(Math.ceil(br.hp), pt.x, pt.y + 15 * pt.scale);
+            ctx.fillStyle = br.isDp ? '#7DD3FC' : '#FDE047';
+            ctx.font = `800 ${Math.max(8, Math.round(10.5 * pt.scale))}px Inter, sans-serif`;
+            ctx.fillText(br.isDp ? 'DP BONUS' : `WEAPON [LVL ${Math.min(5, state.weaponLvl + 1)}]`, pt.x, pt.y - sz * 0.92 + bob);
+        }
+
+        function drawEnemy(en, ts) {
+            const pt = proj(en.laneX, en.z);
+            if (en.isBoss) {
+                const bw = 165 * pt.scale, bh = 165 * pt.scale;
+                const bossBob = Math.sin(ts * 0.004) * 3 * pt.scale;
+                ctx.fillStyle = 'rgba(0,0,0,0.55)';
+                ctx.beginPath(); ctx.ellipse(pt.x, pt.y, bw * 0.44, bh * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+                const img = SPRITES.boss;
+                if (img && img.complete) {
+                    ctx.save();
+                    if (en.hit > 0.2) ctx.filter = 'brightness(1.5)';
+                    ctx.drawImage(img, pt.x - bw * 0.5, pt.y - bh * 0.92 + bossBob, bw, bh);
+                    ctx.filter = 'none';
+                    ctx.restore();
+                }
+                return;
+            }
+            const sz = (en.type === 'drone' ? 58 : 64) * pt.scale;
+            const hoverY = en.type === 'drone' ? (12 + Math.sin(ts * 0.007 + en.laneX * 5) * 4) * pt.scale : 0;
+            ctx.fillStyle = 'rgba(0,0,0,0.46)';
+            ctx.beginPath(); ctx.ellipse(pt.x, pt.y, sz * 0.36, sz * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+
+            const img = en.type === 'drone' ? SPRITES.drone : SPRITES.enemy;
+            if (img && img.complete) {
+                ctx.save();
+                if (en.hit > 0.2) ctx.filter = 'brightness(1.8)';
+                ctx.drawImage(img, pt.x - sz * 0.5, pt.y - sz * 0.92 - hoverY, sz, sz);
+                ctx.filter = 'none';
+                ctx.restore();
+            }
+            const barW = 32 * pt.scale;
+            const barY = pt.y - sz - hoverY - 4;
+            ctx.fillStyle = 'rgba(5,8,17,0.9)';
+            ctx.fillRect(pt.x - barW * 0.5, barY, barW, 4);
+            ctx.fillStyle = '#EF4444';
+            ctx.fillRect(pt.x - barW * 0.5, barY, barW * Math.max(0, en.hp / en.maxHp), 4);
+        }
+
+        function drawPlayerSquad(ts) {
+            const squad = getSquadFormation();
+            if (squad.length === 0) return;
+
+            const img = SPRITES.soldier;
+            const pCenter = proj(player.laneX, player.z);
+
+            const ringPulse = 0.78 + 0.22 * Math.sin(ts * 0.007);
+            ctx.save();
+            ctx.shadowColor = '#38BDF8';
+            ctx.shadowBlur = 14 * ringPulse;
+            ctx.strokeStyle = `rgba(125, 211, 252, ${0.95 * ringPulse})`;
+            ctx.lineWidth = 2.8;
+            ctx.beginPath(); ctx.ellipse(pCenter.x, pCenter.y + 2, 34, 13, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 * ringPulse})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.ellipse(pCenter.x, pCenter.y + 2, 46, 18, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+
+            if (state.boosters.shield.active > 0) {
+                ctx.strokeStyle = '#38BDF8';
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+                ctx.lineWidth = 2.4;
+                ctx.beginPath();
+                ctx.ellipse(pCenter.x, pCenter.y - 26, 76, 44, 0, 0, Math.PI * 2);
+                ctx.fill(); ctx.stroke();
+            }
+
+            squad.sort((a, b) => a.z - b.z);
+            const leanAngle = player.lean;
+
+            for (const s of squad) {
+                const pt = proj(s.laneX, s.z);
+                const sh = 62 * pt.scale;
+                const sw = 62 * pt.scale;
+                const rec = soldierRecoil[s.idx] * 1.3;
+                const strideBob = Math.sin(ts * 0.012 + s.idx * 1.4) * 1.4 * pt.scale;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+                ctx.beginPath();
+                ctx.ellipse(pt.x, pt.y + 1, sw * 0.30, sw * 0.12, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(pt.x, pt.y + rec + strideBob);
+                ctx.rotate(leanAngle);
+                if (img && img.complete) {
+                    ctx.drawImage(img, -sw * 0.5, -sh * 0.94, sw, sh);
+                }
+
+                const fl = soldierFlash[s.idx];
+                if (fl > 0) {
+                    const fx = sw * 0.18;
+                    const fy = -sh * 0.88;
+                    const rFlash = (8 + fl * 7) * pt.scale;
+                    const fGrad = ctx.createRadialGradient(fx, fy, 1, fx, fy, rFlash);
+                    fGrad.addColorStop(0, `rgba(255, 255, 255, ${fl})`);
+                    fGrad.addColorStop(0.45, `rgba(56, 189, 248, ${fl * 0.85})`);
+                    fGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+                    ctx.fillStyle = fGrad;
+                    ctx.beginPath();
+                    ctx.arc(fx, fy, rFlash, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            if (state.hintTimer > 0 && state.running) {
+                ctx.globalAlpha = Math.min(1, state.hintTimer);
+                ctx.fillStyle = '#BAE6FD';
+                ctx.font = '800 10px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('◀  HOLD & SLIDE TO STEER ARMY  ▶', cw * 0.5, pCenter.y + 30);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        function drawTaperedPlasmaBolts() {
+            for (const b of bullets) {
+                const pHead = proj(b.laneX, b.z);
+                const pTail = proj(b.laneX, Math.min(1.02, b.z + 0.062));
+                const headY = pHead.y - 20 * pHead.scale;
+                const tailY = pTail.y - 20 * pTail.scale;
+                const w = Math.max(1.2, 3.6 * pHead.scale);
+
+                ctx.fillStyle = b.col;
+                ctx.globalAlpha = 0.85;
+                ctx.beginPath();
+                ctx.moveTo(pHead.x, headY - w * 1.4);
+                ctx.lineTo(pHead.x + w, headY + w * 0.4);
+                ctx.lineTo(pTail.x, tailY);
+                ctx.lineTo(pHead.x - w, headY + w * 0.4);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.globalAlpha = 0.95;
+                ctx.beginPath();
+                ctx.moveTo(pHead.x, headY - w * 0.8);
+                ctx.lineTo(pHead.x + w * 0.45, headY + w * 0.3);
+                ctx.lineTo(pTail.x, (headY + tailY) * 0.55);
+                ctx.lineTo(pHead.x - w * 0.45, headY + w * 0.3);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function render(ts) {
+            ctx.clearRect(0, 0, cw, ch);
+            drawBridge(ts);
+
+            const queue = [];
+            for (const g of gates) if (!g.used) queue.push({ z: g.z, fn: () => drawGate(g, ts) });
+            for (const br of barrels) queue.push({ z: br.z, fn: () => drawBarrel(br, ts) });
+            for (const en of enemies) queue.push({ z: en.z, fn: () => drawEnemy(en, ts) });
+            queue.push({ z: player.z + 0.01, fn: () => drawPlayerSquad(ts) });
+
+            queue.sort((a, b) => a.z - b.z);
+            for (const item of queue) item.fn();
+
+            drawTaperedPlasmaBolts();
+
+            ctx.save();
+            ctx.shadowColor = '#EF4444';
+            ctx.shadowBlur = 8;
+            for (const eb of enemyBullets) {
+                const p0 = proj(eb.laneX, eb.z);
+                const p1 = proj(eb.laneX, Math.max(0.01, eb.z - 0.05));
+                ctx.strokeStyle = '#F87171';
+                ctx.lineWidth = Math.max(1.5, 2.8 * p0.scale);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(p0.x, p0.y - 16 * p0.scale);
+                ctx.lineTo(p1.x, p1.y - 16 * p1.scale);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            const boss = enemies.find(e => e.isBoss);
+            if (boss) {
+                const bw = cw - 36;
+                const by = 104;
+                ctx.fillStyle = 'rgba(5, 8, 17, 0.92)';
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath(); ctx.roundRect(18, by, bw, 18, 9); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#EF4444';
+                ctx.beginPath(); ctx.roundRect(20, by + 2, Math.max(0, (bw - 4) * (boss.hp / boss.maxHp)), 14, 7); ctx.fill();
+                ctx.strokeStyle = 'rgba(5,8,17,0.45)';
+                ctx.lineWidth = 1.5;
+                for (let s = 1; s < 5; s++) {
+                    const sx = 20 + ((bw - 4) * s) / 5;
+                    ctx.beginPath(); ctx.moveTo(sx, by + 2); ctx.lineTo(sx, by + 16); ctx.stroke();
+                }
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = '800 10px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`ENTROPY OVERLORD  ${Math.ceil(boss.hp)} / ${boss.maxHp}`, cw * 0.5, by + 9.5);
+            }
+
+            for (const ex of explosions) {
+                const rad = ex.maxR * (1 - ex.life * 0.6);
+                ctx.globalAlpha = Math.max(0, ex.life);
+                ctx.strokeStyle = ex.col;
+                ctx.lineWidth = 2.6;
+                ctx.beginPath(); ctx.arc(ex.x, ex.y, rad, 0, Math.PI * 2); ctx.stroke();
+            }
+            for (const p of particles) {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.col;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 2.3, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            for (const f of floats) {
+                ctx.globalAlpha = Math.max(0, f.life);
+                ctx.fillStyle = f.col;
+                ctx.font = '800 12px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(f.txt, f.x, f.y);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        /* =============================================================
+           8. BOOSTERS, PRO MODE & HARD WALL MODAL
+           ============================================================= */
+        function activateBooster(type) {
+            if (!state.running) { showToast('Deploy your squad first!'); return; }
+            const b = state.boosters[type];
+            if (b.cd > 0) return;
+            if (type === 'turbo') { b.active = 5; b.cd = 12; showToast('⚡ TURBO Active! +35% Pace & Steering'); }
+            if (type === 'shield') { b.active = 5; b.cd = 15; showToast('🛡️ SHIELD Dome Active! Blocking Enemies'); }
+            if (type === 'firerate') { b.active = 6; b.cd = 14; showToast('🔥 FIRE RATE Overclock! Hyper Volley'); }
+            if (type === 'dp') {
+                b.active = 8; b.cd = 18;
+                logNewDp();
+                spawnBarrel(true);
+                showToast('🦘 DP BOOST! Instant DP Crate + 2x Kops Surge');
+            }
+            haptic('medium');
+            playTone(780, 0.14, 'sine', 0.035, 1180);
+        }
+
+        function toggleProMode() {
+            state.proMode = !state.proMode;
+            document.getElementById('overlay-pro').classList.toggle('hidden', !state.proMode);
+            haptic('light');
+        }
+
+        function setCpuPower(pct) {
+            state.cpuPower = pct;
+            const labels = { 10: '10% Eco', 30: '30% Balanced', 70: '70% Pro', 100: '100% Max' };
+            document.getElementById('pro-cpu-label').textContent = labels[pct];
+            [10, 30, 70, 100].forEach(p => {
+                document.getElementById('cpu-' + p).className = p === pct
+                    ? 'py-1.5 rounded-lg bg-cyanGlow/20 border border-cyanGlow/60 text-cyanGlow font-bold'
+                    : 'py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-slate-400 hover:text-white';
+            });
+            saveProgress();
+            haptic('light');
+        }
+
+        function logNewDp() {
+            state.dpCount++;
+            document.getElementById('tel-dp').textContent = state.dpCount;
+            document.getElementById('pro-dp').textContent = state.dpCount;
+            const log = document.getElementById('pro-dp-log');
+            const hex = Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0');
+            const bits = 16 + Math.floor(Math.random() * 6);
+            const row = document.createElement('div');
+            row.className = 'flex justify-between px-2 py-1 rounded bg-[#060A13]/75 text-slate-300';
+            row.innerHTML = `<span>#${Math.floor(Math.random() * 256)} [${Math.random() < 0.5 ? 'T' : 'W'}] 0x0000${hex}…</span><span class="text-goldGlow">${bits}b</span>`;
+            log.prepend(row);
+            if (log.children.length > 15) log.lastChild.remove();
+            saveProgress();
+        }
+
+        function endStage(victory) {
+            state.running = false;
+            saveProgress();
+            const modal = document.getElementById('overlay-modal');
+            const badge = document.getElementById('modal-badge');
+            const title = document.getElementById('modal-title');
+            const sub = document.getElementById('modal-subtitle');
+            const btn = document.getElementById('btn-modal-go');
+
+            if (victory) {
+                badge.textContent = `STAGE 0${state.stage} CLEARED`;
+                badge.className = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase mb-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+                title.textContent = state.stage === 3 ? 'Hard Wall Shattered! 🏆' : `Stage 0${state.stage} Victory!`;
+                sub.textContent = 'Upgrade your squad with Shards before deploying.';
+                const next = state.stage < 3 ? state.stage + 1 : 3;
+                btn.textContent = state.stage < 3 ? `DEPLOY STAGE 0${next}` : 'REPLAY STAGE 03 BOSS';
+                btn.dataset.next = next;
+                haptic('success');
+            } else {
+                badge.textContent = state.stage === 3 ? 'HARD WALL DETECTED' : 'SQUAD DEFEATED';
+                badge.className = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase mb-1.5 bg-crimsonGlow/20 text-rose-300 border border-crimsonGlow/40';
+                title.textContent = state.stage === 3 ? 'Entropy Overlord Too Strong!' : `Stage 0${state.stage} Failed`;
+                sub.textContent = state.stage === 3
+                    ? 'Wait 24h for Free Base Upgrade, Watch an Adsgram Ad, or Unlock with 150 Stars!'
+                    : 'Upgrade your squad or pick a supply option below.';
+                btn.textContent = `RETRY STAGE 0${state.stage}`;
+                btn.dataset.next = state.stage;
+                haptic('error');
+            }
+            syncModal();
+            modal.classList.remove('hidden');
+        }
+
+        function deployFromModal() {
+            const next = Number(document.getElementById('btn-modal-go').dataset.next || state.stage);
+            startStage(next, false);
+        }
+
+        function getCost(t) {
+            if (t === 'army') return 80 + (state.upgArmy - 1) * 60;
+            if (t === 'damage') return 100 + (state.upgDmg - 1) * 80;
+            return 100 + (state.upgRate - 1) * 80;
+        }
+        function buyUpgrade(t) {
+            const c = getCost(t);
+            if (state.shards < c) { showToast('Not enough Shards! Claim Supply or Watch Ad.'); haptic('error'); return; }
+            state.shards -= c;
+            if (t === 'army') state.upgArmy++;
+            else if (t === 'damage') state.upgDmg++;
+            else state.upgRate++;
+            saveProgress();
+            haptic('success');
+            playTone(680, 0.12, 'sine', 0.035, 980);
+            syncModal(); syncHUD();
+        }
+
+        function getDailyRemainingMs() {
+            if (!state.dailyClaimTs) return 0;
+            return Math.max(0, ONE_DAY_MS - (Date.now() - state.dailyClaimTs));
+        }
+
+        function formatCountdown(ms) {
+            const sec = Math.ceil(ms / 1000);
+            const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+            const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+
+        function claimDaily() {
+            const rem = getDailyRemainingMs();
+            if (rem > 0) {
+                showToast(`24h Cooldown Active (${formatCountdown(rem)} left)`);
+                haptic('warning');
+                return;
+            }
+            state.dailyClaimTs = Date.now();
+            state.shards += 250;
+            state.upgArmy++;
+            saveProgress();
+            haptic('success');
+            showToast('🕒 Claimed +250 Shards & Free Base Upgrade!');
+            syncModal(); syncHUD();
+        }
+        function watchAdsgram() {
+            const ov = document.getElementById('overlay-ad');
+            const bar = document.getElementById('ad-bar');
+            ov.classList.remove('hidden'); bar.style.width = '0%';
+            let p = 0;
+            const iv = setInterval(() => {
+                p += 10; bar.style.width = p + '%';
+                if (p >= 100) {
+                    clearInterval(iv); ov.classList.add('hidden');
+                    state.adFirepowerActive = true; state.shards += 150;
+                    saveProgress();
+                    haptic('success');
+                    showToast('▶ Adsgram Verified! +100% Firepower Active!');
+                    syncModal(); syncHUD();
+                }
+            }, 130);
+        }
+        function buyStarsPack() {
+            state.boostPackUnlocked = true; state.shards += 600;
+            saveProgress();
+            haptic('success');
+            showToast('⭐ 150 Stars Confirmed! WPN L5 + 2.5x DMG Unlocked!');
+            syncModal(); syncHUD();
+        }
+
+        function syncModal() {
+            document.getElementById('modal-shards').textContent = state.shards;
+            document.getElementById('stat-army').textContent = getStartArmy();
+            document.getElementById('stat-dmg').textContent = Math.round(getDmgMult() * 100) + '%';
+            document.getElementById('stat-rate').textContent = Math.round(getRateMult() * 100) + '%';
+            document.getElementById('cost-army').textContent = getCost('army');
+            document.getElementById('cost-dmg').textContent = getCost('damage');
+            document.getElementById('cost-rate').textContent = getCost('rate');
+
+            const rem = getDailyRemainingMs();
+            if (rem > 0) {
+                document.getElementById('daily-sub').textContent = `Next free supply in ${formatCountdown(rem)}`;
+                document.getElementById('daily-pill').textContent = '24H WAIT';
+                document.getElementById('daily-pill').className = 'px-2.5 py-1 rounded-lg bg-white/10 text-slate-400 font-mono text-[10px] font-bold';
+            } else {
+                document.getElementById('daily-sub').textContent = '+250 Shards + Free Base Upgrade';
+                document.getElementById('daily-pill').textContent = 'CLAIM';
+                document.getElementById('daily-pill').className = 'px-2.5 py-1 rounded-lg bg-cyanGlow/20 text-cyanGlow font-mono text-[10px] font-bold';
+            }
+        }
+
+        function syncHUD() {
+            document.getElementById('hud-stage').textContent = `STAGE 0${state.stage}`;
+            document.getElementById('hud-weapon').textContent = `LVL ${state.weaponLvl}`;
+            document.getElementById('hud-mult').textContent = `×${getDmgMult().toFixed(1)}`;
+            document.getElementById('hud-army').textContent = state.army;
+            document.getElementById('hud-score').textContent = state.score.toLocaleString();
+            document.getElementById('hud-shards').textContent = state.shards;
+            document.getElementById('stage-progress').style.width = Math.min(100, (state.distance / state.stageLen) * 100) + '%';
+        }
+
+        function spawnSparks(x, y, col, n) {
+            for (let i = 0; i < n; i++) {
+                const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 130;
+                particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, col, life: 1 });
+            }
+        }
+        function spawnExplosion(x, y, col, maxR) { explosions.push({ x, y, col, maxR, life: 1 }); }
+        function addFloat(x, y, txt, col) { floats.push({ x, y, txt, col, life: 1 }); }
+        function showToast(msg) {
+            const layer = document.getElementById('toast-layer');
+            const el = document.createElement('div');
+            el.className = 'toast-anim absolute left-1/2 px-3 py-1.5 rounded-full bg-[#0F172A]/95 border border-cyanGlow/45 text-[11px] font-semibold text-white whitespace-nowrap shadow-xl';
+            el.textContent = msg;
+            layer.appendChild(el);
+            setTimeout(() => el.remove(), 2450);
+        }
+
+        const proCanvas = document.getElementById('proRadarCanvas');
+        const proCtx = proCanvas.getContext('2d');
+        let radarAng = 0;
+        function drawProRadar() {
+            if (!state.proMode) return;
+            proCtx.clearRect(0, 0, 176, 176);
+            const cx = 88, cy = 88, r = 76;
+            proCtx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+            proCtx.lineWidth = 1;
+            [0.33, 0.66, 1].forEach(f => { proCtx.beginPath(); proCtx.arc(cx, cy, r * f, 0, Math.PI * 2); proCtx.stroke(); });
+            proCtx.save();
+            proCtx.translate(cx, cy);
+            proCtx.rotate(radarAng);
+            const grad = proCtx.createRadialGradient(0, 0, 6, 0, 0, r);
+            grad.addColorStop(0, 'rgba(56, 189, 248, 0.02)');
+            grad.addColorStop(1, 'rgba(56, 189, 248, 0.36)');
+            proCtx.fillStyle = grad;
+            proCtx.beginPath(); proCtx.moveTo(0, 0); proCtx.arc(0, 0, r, -0.6, 0); proCtx.closePath(); proCtx.fill();
+            proCtx.strokeStyle = '#38BDF8'; proCtx.lineWidth = 2;
+            proCtx.beginPath(); proCtx.moveTo(0, 0); proCtx.lineTo(r, 0); proCtx.stroke();
+            proCtx.restore();
+            radarAng += 0.02 + (state.cpuPower / 100) * 0.05;
+        }
+
+        setInterval(() => {
+            const mult = state.boosters.dp.active > 0 ? 2 : 1;
+            const base = state.cpuPower * 4.7 * mult;
+            const k = (base + (Math.random() * 5 - 2.5)).toFixed(1);
+            document.getElementById('tel-kops').textContent = `${k} Kops/s`;
+            document.getElementById('foot-kops').textContent = `${k} Kops/s`;
+            document.getElementById('pro-kops').textContent = k;
+            // Live-update 24h cooldown text if modal is open
+            if (!document.getElementById('overlay-modal').classList.contains('hidden')) syncModal();
+        }, 1100);
+
+        let lastTs = 0, smoothDt = 0.016;
+        function mainLoop(ts) {
+            const rawDt = Math.min(0.035, Math.max(0.001, (ts - lastTs) / 1000 || 0.016));
+            smoothDt += (rawDt - smoothDt) * 0.25;
+            lastTs = ts;
+            update(smoothDt);
+            render(ts);
+            drawProRadar();
+            requestAnimationFrame(mainLoop);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            initTelegram();
+            loadProgress();
+            initSprites();
+            resizeCanvas();
+            syncHUD();
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
